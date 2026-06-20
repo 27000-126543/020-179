@@ -1,0 +1,92 @@
+export type ThemeType = 'romance' | 'suspense' | 'comedy';
+
+export interface Panel {
+  id: string;
+  index: number;
+  theme: ThemeType;
+  imageUrl: string;
+  description: string;
+  isKeyFrame: boolean;
+  rhythmTip?: string;
+  emotionalTag?: 'build' | 'climax' | 'twist' | 'ending' | 'daily';
+}
+
+export type DecorationType =
+  | 'pause-sm'
+  | 'pause-md'
+  | 'pause-lg'
+  | 'bubble-1'
+  | 'bubble-2'
+  | 'bubble-3'
+  | 'chapter-title';
+
+export interface Decoration {
+  id: string;
+  type: DecorationType;
+  content?: string;
+}
+
+export type TimelineItem =
+  | { kind: 'panel'; panelId: string }
+  | { kind: 'decoration'; decoration: Decoration };
+
+export interface ThemePack {
+  type: ThemeType;
+  name: string;
+  tagline: string;
+  coverColor: string;
+  emoji: string;
+  tags: string[];
+  panelCount: number;
+  workTitle: string;
+  workAuthor: string;
+  panels: Panel[];
+  correctOrder: string[];
+}
+
+export interface LayoutState {
+  theme: ThemeType | null;
+  timeline: TimelineItem[];
+  history: TimelineItem[][];
+  future: TimelineItem[][];
+}
+
+export interface ScoreResult {
+  totalScore: number;
+  rhythmScore: number;
+  creativityScore: number;
+  endingScore: number;
+  orderScore: number;
+  title: string;
+  comment: string;
+  authorComment: string;
+  dramaticScreens: number[];
+}
+
+export interface PosterInfo {
+  workTitle: string;
+  theme: ThemeType;
+  nickname: string;
+  layoutTitle: string;
+  panels: string[];
+  themeName: string;
+  totalScore: number;
+}
+
+export interface DecorationMeta {
+  type: DecorationType;
+  label: string;
+  icon: string;
+  category: 'pause' | 'bubble' | 'title';
+  height?: number;
+}
+
+export const DECORATION_META: DecorationMeta[] = [
+  { type: 'pause-sm', label: '短停顿', icon: '⋯', category: 'pause', height: 40 },
+  { type: 'pause-md', label: '中停顿', icon: '⋮', category: 'pause', height: 80 },
+  { type: 'pause-lg', label: '长停顿', icon: '⋯⋮', category: 'pause', height: 140 },
+  { type: 'bubble-1', label: '惊讶', icon: '!', category: 'bubble' },
+  { type: 'bubble-2', label: '心跳', icon: '♥', category: 'bubble' },
+  { type: 'bubble-3', label: '疑问', icon: '?', category: 'bubble' },
+  { type: 'chapter-title', label: '标题', icon: 'T', category: 'title' },
+];

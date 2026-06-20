@@ -1,0 +1,132 @@
+@import url('https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=ZCOOL+QingKe+HuangYou&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --color-deep: #2D1B69;
+  --color-neon: #FF3D8A;
+  --color-yellow: #FFE66D;
+  --color-mint: #4ECDC4;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+
+body {
+  background: linear-gradient(180deg, #1A1236 0%, #2D1B69 100%);
+  color: #F5F0E8;
+  min-height: 100vh;
+  -webkit-tap-highlight-color: transparent;
+}
+
+* {
+  -webkit-user-drag: none;
+}
+
+@layer components {
+  .btn-primary {
+    @apply px-6 py-3 rounded-full bg-manga-neon text-white font-bold font-body
+           shadow-neon transition-all duration-200
+           hover:bg-manga-neonDark hover:scale-105
+           active:scale-95
+           disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100;
+  }
+
+  .btn-secondary {
+    @apply px-5 py-2.5 rounded-full bg-manga-deepLight text-white font-semibold
+           border-2 border-manga-neon/50 transition-all duration-200
+           hover:border-manga-neon hover:bg-manga-deep
+           active:scale-95;
+  }
+
+  .btn-ghost {
+    @apply px-4 py-2 rounded-full bg-white/10 text-white/90 backdrop-blur-sm
+           transition-all duration-200 hover:bg-white/20 active:scale-95;
+  }
+
+  .card-comic {
+    @apply bg-manga-paper rounded-xl overflow-hidden shadow-card-3d border-2 border-manga-ink;
+    position: relative;
+  }
+
+  .card-comic::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: var(--grain);
+    opacity: 0.03;
+    pointer-events: none;
+  }
+
+  .sticker {
+    @apply inline-block px-3 py-1 bg-white rounded-full shadow-sticker font-semibold text-manga-ink;
+    transform: rotate(-2deg);
+  }
+
+  .panel-frame {
+    @apply bg-white rounded-lg border-4 border-manga-ink overflow-hidden;
+    box-shadow: 4px 4px 0 #1A1236;
+  }
+
+  .timeline-slot {
+    @apply border-2 border-dashed border-manga-neon/40 rounded-xl
+           bg-manga-deep/30 min-h-[120px]
+           flex items-center justify-center
+           transition-all duration-200;
+  }
+
+  .timeline-slot.drag-over {
+    @apply border-manga-neon border-solid bg-manga-neon/10 shadow-neon;
+  }
+
+  .glass-panel {
+    @apply bg-manga-deep/60 backdrop-blur-xl rounded-2xl border border-white/10;
+  }
+
+  .title-display {
+    @apply font-display tracking-wider;
+    text-shadow: 4px 4px 0 rgba(0,0,0,0.3);
+  }
+
+  .halftone-bg {
+    background-image: radial-gradient(circle, rgba(255,61,138,0.15) 1px, transparent 1px);
+    background-size: 8px 8px;
+  }
+}
+
+@layer utilities {
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .hide-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .text-stroke {
+    -webkit-text-stroke: 2px #1A1236;
+    paint-order: stroke fill;
+  }
+
+  .perspective-1000 {
+    perspective: 1000px;
+  }
+  .preserve-3d {
+    transform-style: preserve-3d;
+  }
+}
