@@ -73,13 +73,67 @@ export interface PosterInfo {
   totalScore: number;
 }
 
+export interface PanelIntent {
+  panelId: string;
+  reason: string;
+  emphasis?: 'pace' | 'emotion' | 'twist' | 'climax' | 'transition' | 'ending';
+  updatedAt: number;
+}
+
 export interface Draft {
   id: string;
   name: string;
   theme: ThemeType;
   timeline: TimelineItem[];
+  panelIntents: Record<string, PanelIntent>;
   createdAt: number;
   updatedAt: number;
+}
+
+export type SummaryTone = 'interview' | '安利' | 'challenge';
+
+export interface DraftComparison {
+  draftA: { id: string; name: string };
+  draftB: { id: string; name: string };
+  orderDifferences: {
+    panelId: string;
+    posA: number;
+    posB: number;
+    diff: number;
+    description: string;
+  }[];
+  decorationDiff: {
+    pauseA: number;
+    pauseB: number;
+    bubbleA: number;
+    bubbleB: number;
+    titleA: number;
+    titleB: number;
+  };
+  rhythmScoreDiff: {
+    scoreA: number;
+    scoreB: number;
+    diff: number;
+    metricDiffs: {
+      key: string;
+      label: string;
+      valueA: number;
+      valueB: number;
+      diff: number;
+    }[];
+  };
+  panelCountA: number;
+  panelCountB: number;
+}
+
+export interface ReaderFeedback {
+  id: string;
+  avatar: string;
+  nickname: string;
+  content: string;
+  emotion: 'love' | 'wow' | 'cry' | 'think' | 'fun';
+  relatedPanelId?: string;
+  relatedPanelIndex?: number;
 }
 
 export interface RhythmIssue {

@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { LayoutState, TimelineItem, ThemeType, ScoreResult, PosterInfo, Decoration, DecorationType, Draft, RhythmAnalysis, LayoutSummary } from '../types';
+import type { LayoutState, TimelineItem, ThemeType, ScoreResult, PosterInfo, Decoration, DecorationType, Draft, RhythmAnalysis, LayoutSummary, PanelIntent, DraftComparison, SummaryTone, ReaderFeedback } from '../types';
 import { THEME_PACKS, randomNickname } from '../data/themePacks';
-import { calculateScore, analyzeRhythm, generateLayoutSummary } from '../utils/scoring';
+import { calculateScore, analyzeRhythm, generateLayoutSummary, generateLayoutSummaryWithTone, compareDrafts, generateReaderFeedback } from '../utils/scoring';
 
 interface AppState extends LayoutState {
   score: ScoreResult | null;
@@ -13,6 +13,11 @@ interface AppState extends LayoutState {
   rhythmAnalysis: RhythmAnalysis | null;
   layoutSummary: LayoutSummary | null;
   showCompareMode: boolean;
+  panelIntents: Record<string, PanelIntent>;
+  selectedCompareDraftId: string | null;
+  draftComparison: DraftComparison | null;
+  readerFeedback: ReaderFeedback[];
+  summaryTone: SummaryTone;
 
   selectTheme: (theme: ThemeType) => void;
   addItemToTimeline: (item: TimelineItem, insertIndex?: number) => void;
@@ -26,6 +31,7 @@ interface AppState extends LayoutState {
   generatePosterInfo: () => void;
   generateRhythmAnalysis: () => void;
   generateLayoutSummary: () => void;
+  setSummaryTone: (tone: SummaryTone) => void;
   clearAll: () => void;
   addAllUnusedPanels: () => void;
   saveDraft: (name?: string) => boolean;
@@ -34,10 +40,19 @@ interface AppState extends LayoutState {
   getDraftsForTheme: (theme: ThemeType) => Draft[];
   setShowCompareMode: (show: boolean) => void;
   getAuthorTimeline: () => TimelineItem[];
+  setPanelIntent: (panelId: string, reason: string, emphasis?: PanelIntent['emphasis']) => void;
+  setSelectedCompareDraft: (draftId: string | null) => void;
+  compareDraftWithCurrent: (draftId: string) => void;
+  clearDraftComparison: () => void;
+  generateReaderFeedback: () => void;
+  clearReaderFeedback: () => void;
 }
 
 const snapshot = (timeline: TimelineItem[]): TimelineItem[] =>
   JSON.parse(JSON.stringify(timeline));
+
+const snapshotIntents = (intents: Record<string, PanelIntent>): Record<string, PanelIntent> =>
+  JSON.parse(JSON.stringify(intents));
 
 export const useAppStore = create<AppState>()(
   persist(
@@ -54,6 +69,11 @@ export const useAppStore = create<AppState>()(
       rhythmAnalysis: null,
       layoutSummary: null,
       showCompareMode: false,
+      panelIntents: {},
+      selectedCompareDraftId: null,
+      draftComparison: null,
+      readerFeedback: [],
+      summaryTone: 'challenge',
 
       selectTheme: (theme) => {
         const initialTimeline: TimelineItem[] = [];
@@ -65,6 +85,9 @@ export const useAppStore = create<AppState>()(
           score: null,
           posterInfo: null,
           currentDraftId: null,
+          panelIntents: {},
+          draftComparison: null,
+          selectedCompareDraftId: null,
         });
         get().generateRhythmAnalysis();
       },
@@ -154,9 +177,9 @@ export const useAppStore = create<AppState>()(
       },
 
       generateScore: () => {
-        const { timeline, theme } = get();
+        const { timeline, theme, panelIntents } = get();
         if (!theme) return;
-        const score = calculateScore(timeline, theme);
+        const score = calculateScore(timeline, theme, panelIntents);
         set({ score });
         get().generatePosterInfo();
         get().generateLayoutSummary();
@@ -200,13 +223,6 @@ export const useAppStore = create<AppState>()(
         set({ rhythmAnalysis: analysis });
       },
 
-      generateLayoutSummary: () => {
-        const { score, theme, timeline, nickname } = get();
-        if (!score || !theme) return;
-        const summary = generateLayoutSummary(score, theme, timeline, nickname);
-        set({ layoutSummary: summary });
-      },
-
       addAllUnusedPanels: () => {
         const { theme, timeline, history } = get();
         if (!theme) return;
@@ -239,11 +255,16 @@ export const useAppStore = create<AppState>()(
           currentDraftId: null,
           rhythmAnalysis: null,
           layoutSummary: null,
+          panelIntents: {},
+          selectedCompareDraftId: null,
+          draftComparison: null,
+          readerFeedback: [],
+          showCompareMode: false,
         });
       },
 
       saveDraft: (name) => {
-        const { theme, timeline, drafts, currentDraftId } = get();
+        const { theme, timeline, drafts, currentDraftId, panelIntents } = get();
         if (!theme) return false;
 
         const themeDrafts = drafts.filter(d => d.theme === theme);
@@ -259,7 +280,7 @@ export const useAppStore = create<AppState>()(
           set({
             drafts: drafts.map(d =>
               d.id === draftId
-                ? { ...d, name: draftName, timeline: snapshot(timeline), updatedAt: now }
+                ? { ...d, name: draftName, timeline: snapshot(timeline), panelIntents: snapshotIntents(panelIntents), updatedAt: now }
                 : d
             ),
           });
@@ -270,6 +291,7 @@ export const useAppStore = create<AppState>()(
             name: draftName,
             theme,
             timeline: snapshot(timeline),
+            panelIntents: snapshotIntents(panelIntents),
             createdAt: now,
             updatedAt: now,
           };
@@ -295,15 +317,17 @@ export const useAppStore = create<AppState>()(
           currentDraftId: draftId,
           score: null,
           posterInfo: null,
+          panelIntents: snapshotIntents(draft.panelIntents || {}),
         });
         get().generateRhythmAnalysis();
       },
 
       deleteDraft: (draftId) => {
-        const { drafts, currentDraftId } = get();
+        const { drafts, currentDraftId, selectedCompareDraftId } = get();
         set({
           drafts: drafts.filter(d => d.id !== draftId),
           currentDraftId: currentDraftId === draftId ? null : currentDraftId,
+          selectedCompareDraftId: selectedCompareDraftId === draftId ? null : selectedCompareDraftId,
         });
       },
 
@@ -323,6 +347,75 @@ export const useAppStore = create<AppState>()(
           kind: 'panel' as const,
           panelId,
         }));
+      },
+
+      setPanelIntent: (panelId, reason, emphasis) => {
+        const { panelIntents } = get();
+        const newIntents = { ...panelIntents };
+        if (reason.trim() === '' && !emphasis) {
+          delete newIntents[panelId];
+        } else {
+          newIntents[panelId] = {
+            panelId,
+            reason,
+            emphasis,
+            updatedAt: Date.now(),
+          };
+        }
+        set({ panelIntents: newIntents });
+      },
+
+      setSelectedCompareDraft: (draftId) => {
+        set({ selectedCompareDraftId: draftId });
+      },
+
+      compareDraftWithCurrent: (draftId) => {
+        const { drafts, timeline, theme, panelIntents, currentDraftId } = get();
+        const targetDraft = drafts.find(d => d.id === draftId);
+        if (!targetDraft || !theme) return;
+
+        const currentAsDraft: Draft = {
+          id: currentDraftId || 'current',
+          name: currentDraftId ? (drafts.find(d => d.id === currentDraftId)?.name || '当前方案') : '当前方案（未保存）',
+          theme,
+          timeline: snapshot(timeline),
+          panelIntents: snapshotIntents(panelIntents),
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        };
+
+        const comparison = compareDrafts(currentAsDraft, targetDraft, theme);
+        set({ draftComparison: comparison, selectedCompareDraftId: draftId });
+      },
+
+      clearDraftComparison: () => {
+        set({ draftComparison: null, selectedCompareDraftId: null });
+      },
+
+      generateReaderFeedback: () => {
+        const { timeline, theme } = get();
+        if (!theme) return;
+        const feedback = generateReaderFeedback(timeline, theme);
+        set({ readerFeedback: feedback });
+      },
+
+      clearReaderFeedback: () => {
+        set({ readerFeedback: [] });
+      },
+
+      generateLayoutSummary: () => {
+        const { score, theme, timeline, nickname, summaryTone, panelIntents } = get();
+        if (!score || !theme) return;
+        const summary = generateLayoutSummaryWithTone(score, theme, timeline, nickname, summaryTone, panelIntents);
+        set({ layoutSummary: summary });
+      },
+
+      setSummaryTone: (tone) => {
+        set({ summaryTone: tone });
+        const { score, theme } = get();
+        if (score && theme) {
+          get().generateLayoutSummary();
+        }
       },
     }),
     {

@@ -3,16 +3,19 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft, Download, Copy, Share2, Redo2, Home,
-  Check, Sparkles, Crown, QrCode, FileText, MessageSquare
+  Check, Sparkles, Crown, QrCode, FileText, MessageSquare,
+  Mic, Megaphone, Swords
 } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import PageTransition from '../components/PageTransition';
 import { useAppStore } from '../store';
 import { THEME_PACKS } from '../data/themePacks';
 
+import type { SummaryTone } from '../types';
+
 export default function SharePage() {
   const navigate = useNavigate();
-  const { posterInfo, theme, score, nickname, clearAll, generateScore, generatePosterInfo, layoutSummary, timeline } = useAppStore();
+  const { posterInfo, theme, score, nickname, clearAll, generateScore, generatePosterInfo, layoutSummary, timeline, summaryTone, setSummaryTone } = useAppStore();
   const posterRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -257,11 +260,44 @@ export default function SharePage() {
                   )}
                 </button>
               </div>
+
+              <div className="mb-3">
+                <div className="text-white/60 text-[11px] mb-2">🎨 选择文案口吻</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { key: 'interview' as SummaryTone, label: '作者访谈', icon: Mic, color: 'manga-neon' },
+                    { key: '安利' as SummaryTone, label: '评论区安利', icon: Megaphone, color: 'manga-yellow' },
+                    { key: 'challenge' as SummaryTone, label: '挑战宣言', icon: Swords, color: 'manga-mint' },
+                  ].map(tone => {
+                    const Icon = tone.icon;
+                    const isActive = summaryTone === tone.key;
+                    return (
+                      <button
+                        key={tone.key}
+                        onClick={() => setSummaryTone(tone.key)}
+                        className={`p-2.5 rounded-xl text-xs font-medium transition-all flex flex-col items-center gap-1 ${
+                          isActive
+                            ? tone.color === 'manga-neon'
+                              ? 'bg-manga-neon/25 border-2 border-manga-neon text-manga-neon'
+                              : tone.color === 'manga-yellow'
+                                ? 'bg-manga-yellow/25 border-2 border-manga-yellow text-manga-yellow'
+                                : 'bg-manga-mint/25 border-2 border-manga-mint text-manga-mint'
+                            : 'bg-white/5 border border-white/10 text-white/60 hover:bg-white/10 hover:text-white/80'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                        <span>{tone.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="bg-white/5 rounded-xl p-4 border border-white/10 whitespace-pre-wrap text-white/80 text-sm leading-relaxed">
                 {layoutSummary.fullText}
               </div>
               <div className="mt-3 text-white/50 text-[11px]">
-                💡 复制文案后可以直接粘贴到评论区、微博、小红书等平台分享哦～
+                💡 复制文案后可以直接粘贴到评论区、微博、小红书等平台分享哦～如果填写了分镜构思，也会自动加入文案中
               </div>
             </motion.div>
           )}

@@ -12,6 +12,7 @@ interface PanelProps {
   onTouchStart?: (e: React.TouchEvent<HTMLDivElement>) => void;
   className?: string;
   draggable?: boolean;
+  hasIntent?: boolean;
 }
 
 export function PanelThumbnail({
@@ -22,6 +23,7 @@ export function PanelThumbnail({
   onTouchStart,
   className = '',
   draggable = true,
+  hasIntent = false,
 }: PanelProps) {
   const sizeClasses = small
     ? 'w-20 h-28'
@@ -47,8 +49,13 @@ export function PanelThumbnail({
         </div>
       )}
       {panel.isKeyFrame && (
-        <div className="absolute top-1 right-1 w-5 h-5 rounded-full bg-manga-yellow text-manga-ink text-xs flex items-center justify-center shadow-md">
+        <div className={`absolute ${hasIntent ? 'top-1 right-7' : 'top-1 right-1'} w-5 h-5 rounded-full bg-manga-yellow text-manga-ink text-xs flex items-center justify-center shadow-md`}>
           ★
+        </div>
+      )}
+      {hasIntent && (
+        <div className="absolute top-1 right-1 w-5 h-5 rounded-full bg-manga-mint text-manga-ink text-xs flex items-center justify-center shadow-md animate-pulse">
+          ✎
         </div>
       )}
     </div>
@@ -124,6 +131,7 @@ interface TimelineItemViewProps {
   onDrop?: (e: React.DragEvent, index: number) => void;
   onClick?: () => void;
   dragOverIndex?: number;
+  hasIntent?: boolean;
 }
 
 export function TimelineItemCard({
@@ -135,6 +143,7 @@ export function TimelineItemCard({
   onDrop,
   onClick,
   dragOverIndex,
+  hasIntent = false,
 }: TimelineItemViewProps) {
   const theme = useAppStore((s) => s.theme);
   const panels = theme ? THEME_PACKS[theme].panels : [];
@@ -143,7 +152,7 @@ export function TimelineItemCard({
 
   return (
     <div
-      className={`timeline-slot relative p-2 ${isDragOver ? 'drag-over' : ''}`}
+      className={`timeline-slot relative p-2 ${isDragOver ? 'drag-over' : ''} ${onClick ? 'cursor-pointer hover:ring-2 hover:ring-manga-mint/50 rounded-2xl' : ''}`}
       draggable
       onDragStart={(e) => onDragStart?.(e, index)}
       onDragOver={(e) => {
@@ -170,12 +179,17 @@ export function TimelineItemCard({
           ×
         </button>
       )}
+      {hasIntent && (
+        <div className="absolute bottom-3 left-3 px-2 py-0.5 rounded-full bg-manga-mint text-manga-ink text-[10px] font-bold flex items-center gap-1 z-10 shadow-md">
+          ✎ 有构思
+        </div>
+      )}
       <div className="w-full h-full min-h-[100px]">
         {item.kind === 'panel' ? (
           (() => {
             const p = panels.find((x: Panel) => x.id === item.panelId);
             if (!p) return null;
-            return <PanelThumbnail panel={p} draggable={false} className="!w-full !h-full !aspect-auto" />;
+            return <PanelThumbnail panel={p} draggable={false} className="!w-full !h-full !aspect-auto" hasIntent={hasIntent} />;
           })()
         ) : (
           <DecorationView decoration={item.decoration} />

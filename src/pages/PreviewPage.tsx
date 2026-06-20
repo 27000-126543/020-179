@@ -1,24 +1,26 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ChevronUp, Award, ArrowLeft, Lightbulb, AlertTriangle, BookOpen, User } from 'lucide-react';
+import { X, ChevronUp, Award, ArrowLeft, Lightbulb, AlertTriangle, BookOpen, User, MessageSquareText, Heart, Sparkles } from 'lucide-react';
 import PageTransition from '../components/PageTransition';
 import { DecorationView } from '../components/PanelThumbnail';
 import { useAppStore } from '../store';
 import { THEME_PACKS } from '../data/themePacks';
 import { calculatePanelDiffs } from '../utils/scoring';
-import type { PanelDiff } from '../types';
+import type { PanelDiff, ReaderFeedback } from '../types';
 
 export default function PreviewPage() {
   const navigate = useNavigate();
-  const { theme, timeline, generateScore, getAuthorTimeline, showCompareMode, setShowCompareMode } = useAppStore();
+  const { theme, timeline, generateScore, getAuthorTimeline, showCompareMode, setShowCompareMode, readerFeedback, generateReaderFeedback, clearReaderFeedback } = useAppStore();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [showTips, setShowTips] = useState<Record<number, boolean>>({});
   const [progress, setProgress] = useState(0);
   const [showEmptyAlert, setShowEmptyAlert] = useState(false);
+  const [showFeedback, setShowFeedback] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const startYRef = useRef<number | null>(null);
   const isTransitioning = useRef(false);
+  const hasTriggeredFeedback = useRef(false);
 
   const pack = theme ? THEME_PACKS[theme] : null;
   const authorTimeline = useMemo(() => getAuthorTimeline(), [getAuthorTimeline]);
@@ -109,6 +111,29 @@ export default function PreviewPage() {
     e.deltaY > 0 ? goTo(currentIndex + 1) : goTo(currentIndex - 1);
   };
 
+  const getEmotionIcon = (emotion: ReaderFeedback['emotion']) => {
+    switch (emotion) {
+      case 'love': return <Heart className="w-3 h-3 text-manga-neon" />;
+      case 'wow': return <Sparkles className="w-3 h-3 text-manga-yellow" />;
+      case 'think': return <MessageSquareText className="w-3 h-3 text-manga-mint" />;
+      case 'cry': return <Heart className="w-3 h-3 text-blue-400" />;
+      case 'fun': return <Sparkles className="w-3 h-3 text-manga-neon" />;
+      default: return <Heart className="w-3 h-3" />;
+    }
+  };
+
+  const isLast = currentIndex >= displayTimeline.length - 1;
+
+  useEffect(() => {
+    if (isLast && !hasTriggeredFeedback.current && !showCompareMode && hasReadableContent) {
+      hasTriggeredFeedback.current = true;
+      setTimeout(() => {
+        generateReaderFeedback();
+        setShowFeedback(true);
+      }, 800);
+    }
+  }, [isLast, showCompareMode, generateReaderFeedback, hasReadableContent]);
+
   const handleScore = () => {
     if (panelCount < 3) {
       alert('至少需要3个画格才能评分哦，先返回去完善排版吧～');
@@ -118,11 +143,15 @@ export default function PreviewPage() {
     navigate('/score');
   };
 
+  const handleCloseFeedback = () => {
+    setShowFeedback(false);
+    clearReaderFeedback();
+  };
+
   if (!pack) return null;
 
   const currentItem = displayTimeline[currentIndex];
   const currentPanel = getPanel(currentItem);
-  const isLast = currentIndex >= displayTimeline.length - 1;
   const currentDiff = currentItem.kind === 'panel' ? getDiffInfo(currentItem.panelId) : null;
 
   if (!hasReadableContent) {
@@ -399,6 +428,87 @@ export default function PreviewPage() {
                 >
                   <ArrowLeft className="w-4 h-4" />
                   返回排版
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showFeedback && readerFeedback.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={handleCloseFeedback}
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-end"
+          >
+            <motion.div
+              initial={{ y: 500 }}
+              animate={{ y: 0 }}
+              exit={{ y: 500 }}
+              transition={{ type: 'spring', damping: 25 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md mx-auto bg-gradient-card rounded-t-3xl p-5 border-t border-white/10 max-h-[80vh] overflow-y-auto"
+            >
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h3 className="font-display text-2xl text-white title-display flex items-center gap-2">
+                    <MessageSquareText className="w-5 h-5 text-manga-mint" />
+                    读者热评
+                  </h3>
+                  <p className="text-white/50 text-xs mt-1">看完你的排版，读者们说...</p>
+                </div>
+                <button onClick={handleCloseFeedback} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center">
+                  <X className="w-4 h-4 text-white/80" />
+                </button>
+              </div>
+
+              <div className="space-y-3 mb-5">
+                {readerFeedback.map((fb, idx) => (
+                  <motion.div
+                    key={fb.id}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: idx * 0.08 }}
+                    className="p-3 rounded-2xl bg-white/5 border border-white/10"
+                  >
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-full bg-manga-deep flex items-center justify-center text-xl shrink-0">
+                        {fb.avatar}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-white font-semibold text-sm">{fb.nickname}</span>
+                          <span className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center">
+                            {getEmotionIcon(fb.emotion)}
+                          </span>
+                        </div>
+                        <p className="text-white/80 text-sm leading-relaxed">{fb.content}</p>
+                        {fb.relatedPanelIndex !== undefined && (
+                          <div className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-manga-neon/15 border border-manga-neon/30">
+                            <span className="text-manga-neon text-[10px] font-bold">第{fb.relatedPanelIndex + 1}格</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </motion.div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => { handleCloseFeedback(); navigate('/edit'); }}
+                  className="btn-secondary flex items-center justify-center gap-1.5"
+                >
+                  <ArrowLeft className="w-4 h-4" /> 回去调整
+                </button>
+                <button
+                  onClick={() => { handleCloseFeedback(); handleScore(); }}
+                  className="btn-primary flex items-center justify-center gap-1.5"
+                >
+                  <Award className="w-4 h-4" /> 查看评分
                 </button>
               </div>
             </motion.div>

@@ -1,5 +1,5 @@
-import type { TimelineItem, ScoreResult, ThemeType, Panel, RhythmAnalysis, RhythmIssue, PanelDiff, LayoutSummary } from '../types';
-import { randomTitle, randomComment, randomAuthorComment, THEME_PACKS } from '../data/themePacks';
+import type { TimelineItem, ScoreResult, ThemeType, Panel, RhythmAnalysis, RhythmIssue, PanelDiff, LayoutSummary, Draft, DraftComparison, ReaderFeedback, PanelIntent, SummaryTone } from '../types';
+import { randomTitle, randomComment, randomAuthorComment, THEME_PACKS, randomNickname } from '../data/themePacks';
 
 function lcsLength(a: string[], b: string[]): number {
   const n = a.length;
@@ -30,7 +30,8 @@ function isTitle(item: TimelineItem | undefined): boolean {
 
 export function calculateScore(
   timeline: TimelineItem[],
-  theme: ThemeType
+  theme: ThemeType,
+  panelIntents: Record<string, import('../types').PanelIntent> = {}
 ): ScoreResult {
   const pack = THEME_PACKS[theme];
   const correctOrder = pack.correctOrder;
@@ -103,9 +104,17 @@ export function calculateScore(
     if (isTitle(item)) hasTitle = true;
   });
 
-  if (hasTitle) creativityScore += 4;
-  if (bubbleTypes.size >= 2) creativityScore += 3;
-  if (pauseCount >= 3 && pauseCount <= 5) creativityScore += 3;
+  if (hasTitle) creativityScore += 3;
+  if (bubbleTypes.size >= 2) creativityScore += 2;
+  if (pauseCount >= 3 && pauseCount <= 5) creativityScore += 2;
+
+  // 分镜意图加分
+  const intentCount = Object.values(panelIntents).filter(i => i.reason.trim().length > 0).length;
+  if (intentCount >= 3) creativityScore += 3;
+  else if (intentCount >= 1) creativityScore += 1;
+
+  const emphasisCount = Object.values(panelIntents).filter(i => i.emphasis).length;
+  if (emphasisCount >= 2) creativityScore += 2;
 
   // 总分
   const totalScore = Math.min(100, orderScore + rhythmScore + creativityScore + endingScore);
@@ -419,6 +428,234 @@ export function generateLayoutSummary(
     totalScore: score.totalScore,
     workTitle: pack.workTitle,
     nickname,
+    fullText,
+  };
+}
+
+export function compareDrafts(draftA: Draft, draftB: Draft, theme: ThemeType): DraftComparison {
+  const pack = THEME_PACKS[theme];
+  const panelMap = new Map(pack.panels.map(p => [p.id, p]));
+
+  const orderA = draftA.timeline.filter(t => t.kind === 'panel').map(t => (t as any).panelId);
+  const orderB = draftB.timeline.filter(t => t.kind === 'panel').map(t => (t as any).panelId);
+
+  const orderDifferences: DraftComparison['orderDifferences'] = [];
+  orderA.forEach((pid, idxA) => {
+    const idxB = orderB.indexOf(pid);
+    if (idxB === -1) return;
+    const diff = idxA - idxB;
+    if (Math.abs(diff) >= 2) {
+      const panel = panelMap.get(pid);
+      orderDifferences.push({
+        panelId: pid,
+        posA: idxA,
+        posB: idxB,
+        diff,
+        description: panel?.description || '',
+      });
+    }
+  });
+
+  const countDecos = (tl: TimelineItem[]) => {
+    let pause = 0, bubble = 0, title = 0;
+    tl.forEach(t => {
+      if (t.kind === 'decoration') {
+        const d = t.decoration;
+        if (d.type.startsWith('pause')) pause++;
+        else if (d.type.startsWith('bubble')) bubble++;
+        else if (d.type === 'chapter-title') title++;
+      }
+    });
+    return { pause, bubble, title };
+  };
+
+  const decosA = countDecos(draftA.timeline);
+  const decosB = countDecos(draftB.timeline);
+
+  const rhythmA = analyzeRhythm(draftA.timeline, theme);
+  const rhythmB = analyzeRhythm(draftB.timeline, theme);
+
+  const metricKeys = ['openingPace', 'rhythmDensity', 'climaxPlacement', 'endingImpact', 'creativity'] as const;
+  const metricLabels: Record<string, string> = {
+    openingPace: '开头节奏',
+    rhythmDensity: '节奏留白',
+    climaxPlacement: '反转位置',
+    endingImpact: '结尾冲击',
+    creativity: '创意加分',
+  };
+
+  const metricDiffs = metricKeys.map(key => ({
+    key,
+    label: metricLabels[key],
+    valueA: rhythmA.metrics[key],
+    valueB: rhythmB.metrics[key],
+    diff: rhythmB.metrics[key] - rhythmA.metrics[key],
+  }));
+
+  return {
+    draftA: { id: draftA.id, name: draftA.name },
+    draftB: { id: draftB.id, name: draftB.name },
+    orderDifferences,
+    decorationDiff: {
+      pauseA: decosA.pause, pauseB: decosB.pause,
+      bubbleA: decosA.bubble, bubbleB: decosB.bubble,
+      titleA: decosA.title, titleB: decosB.title,
+    },
+    rhythmScoreDiff: {
+      scoreA: rhythmA.score,
+      scoreB: rhythmB.score,
+      diff: rhythmB.score - rhythmA.score,
+      metricDiffs,
+    },
+    panelCountA: orderA.length,
+    panelCountB: orderB.length,
+  };
+}
+
+const FEEDBACK_AVATARS = ['😎', '🥰', '🤔', '🤩', '😭', '😱', '🥳', '🤭'];
+const FEEDBACK_NICKNAMES = [
+  '漫画少女冲鸭', '熬夜追更人', '悬疑推理迷', '甜宠爱好者',
+  '路人甲路过', '作者大大粉', '脑洞星人', '细节控本控',
+];
+
+export function generateReaderFeedback(timeline: TimelineItem[], theme: ThemeType): ReaderFeedback[] {
+  const pack = THEME_PACKS[theme];
+  const panelMap = new Map(pack.panels.map(p => [p.id, p]));
+  const panels = timeline
+    .filter((t): t is { kind: 'panel'; panelId: string } => t.kind === 'panel')
+    .map(t => ({ panel: panelMap.get(t.panelId), idx: timeline.indexOf(t) }))
+    .filter(x => x.panel) as { panel: Panel; idx: number }[];
+
+  if (panels.length === 0) return [];
+
+  const feedbacks: ReaderFeedback[] = [];
+  const analysis = analyzeRhythm(timeline, theme);
+
+  analysis.issues.filter(i => i.type === 'warning').forEach((issue) => {
+    const emotion: ReaderFeedback['emotion'] =
+      issue.category === 'rhythm' ? 'think' :
+      issue.category === 'ending' ? 'cry' :
+      issue.category === 'opening' ? 'think' : 'wow';
+    feedbacks.push({
+      id: `fb-warn-${issue.category}`,
+      avatar: FEEDBACK_AVATARS[Math.floor(Math.random() * FEEDBACK_AVATARS.length)],
+      nickname: FEEDBACK_NICKNAMES[Math.floor(Math.random() * FEEDBACK_NICKNAMES.length)],
+      emotion,
+      content: issue.message,
+    });
+  });
+
+  const successIssues = analysis.issues.filter(i => i.type === 'success');
+  if (successIssues.length > 0) {
+    const topSuccess = successIssues[0];
+    feedbacks.push({
+      id: 'fb-success-1',
+      avatar: '🥰',
+      nickname: FEEDBACK_NICKNAMES[Math.floor(Math.random() * FEEDBACK_NICKNAMES.length)],
+      emotion: 'love',
+      content: topSuccess.message,
+    });
+  }
+
+  const twistPanel = panels.find(p => p.panel?.emotionalTag === 'twist' || p.panel?.isKeyFrame);
+  if (twistPanel) {
+    feedbacks.push({
+      id: 'fb-twist',
+      avatar: '😱',
+      nickname: FEEDBACK_NICKNAMES[Math.floor(Math.random() * FEEDBACK_NICKNAMES.length)],
+      emotion: 'wow',
+      content: `第${twistPanel.idx + 1}格的反转太绝了！完全没想到！`,
+      relatedPanelId: twistPanel.panel.id,
+      relatedPanelIndex: twistPanel.idx,
+    });
+  }
+
+  const lastPanel = panels[panels.length - 1];
+  if (lastPanel) {
+    const endingEmotion: ReaderFeedback['emotion'] = theme === 'romance' ? 'love' : theme === 'suspense' ? 'think' : 'fun';
+    const endingContent = theme === 'romance'
+      ? '结尾甜到我了呜呜呜 🥹'
+      : theme === 'suspense'
+        ? '最后一格的悬念拉满，想看续集！'
+        : '笑到最后，这个结尾好绝哈哈哈哈';
+    feedbacks.push({
+      id: 'fb-ending',
+      avatar: FEEDBACK_AVATARS[Math.floor(Math.random() * FEEDBACK_AVATARS.length)],
+      nickname: FEEDBACK_NICKNAMES[Math.floor(Math.random() * FEEDBACK_NICKNAMES.length)],
+      emotion: endingEmotion,
+      content: endingContent,
+      relatedPanelId: lastPanel.panel.id,
+      relatedPanelIndex: lastPanel.idx,
+    });
+  }
+
+  if (panels.length >= 3) {
+    feedbacks.push({
+      id: 'fb-pace',
+      avatar: '🤔',
+      nickname: '节奏控小能手',
+      emotion: 'think',
+      content: analysis.metrics.rhythmDensity >= 70
+        ? '整体节奏很舒服，张弛有度！'
+        : '中间部分稍微有点赶，要是能再加个停顿就更棒了',
+    });
+  }
+
+  return feedbacks.slice(0, 5);
+}
+
+export function generateLayoutSummaryWithTone(
+  score: ScoreResult,
+  theme: ThemeType,
+  timeline: TimelineItem[],
+  nickname: string,
+  tone: SummaryTone,
+  panelIntents: Record<string, PanelIntent> = {}
+): LayoutSummary {
+  const base = generateLayoutSummary(score, theme, timeline, nickname);
+  const pack = THEME_PACKS[theme];
+  const diffs = calculatePanelDiffs(timeline, theme);
+  const themeEmojiMap: Record<ThemeType, string> = { romance: '💘', suspense: '🔍', comedy: '🤣' };
+  const themeNameMap: Record<ThemeType, string> = { romance: '恋爱', suspense: '悬疑', comedy: '搞笑' };
+
+  const keyIntents: string[] = [];
+  Object.values(panelIntents).forEach(intent => {
+    if (intent.reason.trim()) {
+      keyIntents.push(intent.reason.trim());
+    }
+  });
+
+  const adjustmentsText = base.keyAdjustments.slice(0, 3).map((a, i) => `${i + 1}. ${a}`).join('\n');
+  const intentsText = keyIntents.length > 0
+    ? '\n\n🎯 我的分镜构思：\n' + keyIntents.slice(0, 2).map(r => `· ${r}`).join('\n')
+    : '';
+
+  let fullText = '';
+
+  if (tone === 'interview') {
+    fullText = `【作者访谈】《${pack.workTitle}》重排创作手记${themeEmojiMap[theme]}\n\n` +
+      `大家好我是${nickname}！很开心能参与这次条漫排版挑战～\n\n` +
+      `📖 关于这次排版我的思路是这样的：\n${adjustmentsText}${intentsText}\n\n` +
+      `🏆 最后评委会给了我【${score.title}】的称号，总分${score.totalScore}分！\n\n` +
+      `如果你也对条漫创作感兴趣，快来参加#条漫排版挑战 吧，让更多人看到你的排版天赋！`;
+  } else if (tone === '安利') {
+    fullText = `‼️ 姐妹们快看我新排的${themeNameMap[theme]}条漫！${themeEmojiMap[theme]}\n\n` +
+      `📖 作品：《${pack.workTitle}》\n` +
+      `✍️ 排版：${nickname}\n\n` +
+      `✨ 真的太好看了！我特别调整了这些地方：\n${adjustmentsText}${intentsText}\n\n` +
+      `🏆 获得称号：【${score.title}】（${score.totalScore}分）\n\n` +
+      `强烈推荐你们也来试试！排完真的好有成就感 #条漫排版挑战`;
+  } else {
+    fullText = `⚡️ ${themeNameMap[theme]}条漫排版挑战！${themeEmojiMap[theme]}\n\n` +
+      `📖 《${pack.workTitle}》\n` +
+      `👤 ${nickname} 来应战！\n\n` +
+      `💥 我的排兵布阵：\n${adjustmentsText}${intentsText}\n\n` +
+      `🏆 战绩：【${score.title}】${score.totalScore}分\n\n` +
+      `不服来战！我在#条漫排版挑战 等你 🫵`;
+  }
+
+  return {
+    ...base,
     fullText,
   };
 }

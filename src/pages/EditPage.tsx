@@ -6,7 +6,8 @@ import {
   Sparkles, Type, Pause, MessageCircle, Plus, X,
   Info, CheckCircle2, ChevronDown, ChevronUp,
   Save, Trash2, FileText, AlertCircle, Check,
-  Zap, Heart, TrendingUp, AlertTriangle
+  Zap, Heart, TrendingUp, AlertTriangle,
+  PenTool, GitCompare, ArrowRight, Minus
 } from 'lucide-react';
 import PageTransition from '../components/PageTransition';
 import { PanelThumbnail, DecorationView, TimelineItemCard } from '../components/PanelThumbnail';
@@ -36,6 +37,8 @@ export default function EditPage() {
     addItemToTimeline, removeFromTimeline, generateScore, clearAll,
     addAllUnusedPanels, rhythmAnalysis, currentDraftId,
     saveDraft, loadDraft, deleteDraft, getDraftsForTheme,
+    panelIntents, setPanelIntent,
+    draftComparison, compareDraftWithCurrent, clearDraftComparison,
   } = store;
 
   const [dragOverIndex, setDragOverIndex] = useState<number | undefined>();
@@ -53,6 +56,12 @@ export default function EditPage() {
   const [showDraftNameInput, setShowDraftNameInput] = useState(false);
   const [saveDraftTip, setSaveDraftTip] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [showIntentEditor, setShowIntentEditor] = useState(false);
+  const [editingPanelId, setEditingPanelId] = useState<string | null>(null);
+  const [editingPanel, setEditingPanel] = useState<Panel | null>(null);
+  const [intentReason, setIntentReason] = useState('');
+  const [intentEmphasis, setIntentEmphasis] = useState<import('../types').PanelIntent['emphasis']>(undefined);
+  const [showComparisonView, setShowComparisonView] = useState(false);
 
   const timelineRef = useRef<HTMLDivElement>(null);
   const canUndo = history.length > 1;
@@ -305,6 +314,44 @@ export default function EditPage() {
     handleSaveDraft(draftNameInput || undefined);
     setShowDraftNameInput(false);
     setDraftNameInput('');
+  };
+
+  const handleOpenIntentEditor = (panelId: string) => {
+    const panel = allPanels.find(p => p.id === panelId);
+    if (!panel) return;
+    const existing = panelIntents[panelId];
+    setEditingPanelId(panelId);
+    setEditingPanel(panel);
+    setIntentReason(existing?.reason || '');
+    setIntentEmphasis(existing?.emphasis);
+    setShowIntentEditor(true);
+  };
+
+  const handleSaveIntent = () => {
+    if (!editingPanelId) return;
+    setPanelIntent(editingPanelId, intentReason.trim(), intentEmphasis);
+    setShowIntentEditor(false);
+    setEditingPanelId(null);
+    setEditingPanel(null);
+    setIntentReason('');
+    setIntentEmphasis(undefined);
+    setSaveDraftTip('分镜构思已保存');
+    setTimeout(() => setSaveDraftTip(null), 1500);
+  };
+
+  const emphasisOptions: { key: NonNullable<import('../types').PanelIntent['emphasis']>; label: string; icon: string }[] = [
+    { key: 'pace', label: '控节奏', icon: '⏱️' },
+    { key: 'emotion', label: '推情绪', icon: '💗' },
+    { key: 'twist', label: '做反转', icon: '🔄' },
+    { key: 'climax', label: '造高潮', icon: '⚡' },
+    { key: 'transition', label: '转场用', icon: '🔀' },
+    { key: 'ending', label: '留结尾', icon: '🎬' },
+  ];
+
+  const handleCompareDrafts = (draftId: string) => {
+    compareDraftWithCurrent(draftId);
+    setShowComparisonView(true);
+    setShowDraftPanel(false);
   };
 
   const formatDate = (ts: number) => {
@@ -743,6 +790,7 @@ export default function EditPage() {
                           onDragStart={handleTimelineDragStart}
                           onDragOver={(_e, i) => setDragOverIndex(i)}
                           onDrop={handleTimelineDrop}
+                          hasIntent={item.kind === 'panel' ? !!panelIntents[item.panelId] : false}
                           onClick={() => {
                             if (item.kind === 'decoration' && item.decoration.type === 'chapter-title') {
                               setPendingDecoType('chapter-title');
@@ -750,6 +798,8 @@ export default function EditPage() {
                               setChapterTitleInput(item.decoration.content || '');
                               removeFromTimeline(index);
                               setShowTitleInput(true);
+                            } else if (item.kind === 'panel') {
+                              handleOpenIntentEditor(item.panelId);
                             }
                           }}
                         />
@@ -1043,6 +1093,14 @@ export default function EditPage() {
                           </div>
                         </div>
                         <div className="flex items-center gap-1">
+                          {currentDraftId !== draft.id && (
+                            <button
+                              onClick={() => handleCompareDrafts(draft.id)}
+                              className="px-2 py-1.5 rounded-lg bg-manga-mint/20 text-manga-mint text-xs font-medium hover:bg-manga-mint/30 transition-colors flex items-center gap-0.5"
+                            >
+                              <GitCompare className="w-3 h-3" /> 对比
+                            </button>
+                          )}
                           <button
                             onClick={() => handleLoadDraft(draft.id)}
                             className="px-3 py-1.5 rounded-lg bg-manga-neon/20 text-manga-neon text-xs font-medium hover:bg-manga-neon/30 transition-colors"
@@ -1078,6 +1136,266 @@ export default function EditPage() {
                   ))
                 )}
               </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showIntentEditor && editingPanel && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowIntentEditor(false)}
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0, y: 20 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.9, opacity: 0, y: 20 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md bg-gradient-card rounded-3xl p-5 border border-white/10 max-h-[85vh] overflow-y-auto"
+            >
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="font-display text-2xl text-white title-display flex items-center gap-2">
+                  <PenTool className="w-5 h-5 text-manga-mint" />
+                  分镜意图
+                </h3>
+                <button onClick={() => setShowIntentEditor(false)} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center">
+                  <X className="w-4 h-4 text-white/80" />
+                </button>
+              </div>
+
+              <div className="flex gap-3 mb-5 p-3 rounded-2xl bg-white/5 border border-white/10">
+                <div className="w-20 h-28 shrink-0 panel-frame">
+                  <img src={editingPanel.imageUrl} alt="" className="w-full h-full object-cover" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="px-1.5 py-0.5 rounded bg-manga-neon/20 text-manga-neon text-[10px] font-bold">第{editingPanel.index}格</span>
+                    {editingPanel.isKeyFrame && (
+                      <span className="px-1.5 py-0.5 rounded bg-manga-yellow/20 text-manga-yellow text-[10px] font-bold">★ 关键帧</span>
+                    )}
+                  </div>
+                  <p className="text-white/80 text-sm line-clamp-3">{editingPanel.description}</p>
+                </div>
+              </div>
+
+              <div className="mb-4">
+                <div className="text-white/70 text-sm font-semibold mb-2 flex items-center gap-1.5">
+                  <span>🎯</span> 这格的作用是（单选）
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {emphasisOptions.map(opt => (
+                    <button
+                      key={opt.key}
+                      onClick={() => setIntentEmphasis(intentEmphasis === opt.key ? undefined : opt.key)}
+                      className={`p-2.5 rounded-xl text-xs font-medium transition-all flex flex-col items-center gap-1 ${
+                        intentEmphasis === opt.key
+                          ? 'bg-manga-mint text-manga-ink'
+                          : 'bg-white/5 text-white/70 hover:bg-white/10 border border-white/10'
+                      }`}
+                    >
+                      <span className="text-lg">{opt.icon}</span>
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mb-5">
+                <div className="text-white/70 text-sm font-semibold mb-2 flex items-center gap-1.5">
+                  <span>✍️</span> 我的构思理由
+                </div>
+                <textarea
+                  value={intentReason}
+                  onChange={(e) => setIntentReason(e.target.value)}
+                  placeholder="例如：把这格放最开头，是想一上来就让读者看到男女主相遇的瞬间，第一时间建立CP感..."
+                  rows={4}
+                  className="w-full px-4 py-3 rounded-xl bg-white/10 border border-white/20 text-white placeholder-white/40 focus:outline-none focus:border-manga-neon resize-none"
+                />
+                <div className="text-white/40 text-[11px] mt-1.5 text-right">
+                  这个理由会出现在你的分享摘要和评分评语里哦
+                </div>
+              </div>
+
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setShowIntentEditor(false)}
+                  className="btn-secondary flex-1"
+                >
+                  取消
+                </button>
+                <button
+                  onClick={handleSaveIntent}
+                  className="btn-primary flex-1 flex items-center justify-center gap-1.5"
+                >
+                  <Check className="w-4 h-4" /> 保存构思
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showComparisonView && draftComparison && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => { setShowComparisonView(false); clearDraftComparison(); }}
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-end"
+          >
+            <motion.div
+              initial={{ y: 400 }}
+              animate={{ y: 0 }}
+              exit={{ y: 400 }}
+              transition={{ type: 'spring', damping: 25 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md mx-auto bg-gradient-card rounded-t-3xl p-5 border-t border-white/10 max-h-[85vh] overflow-y-auto"
+            >
+              <div className="flex items-center justify-between mb-5">
+                <h3 className="font-display text-2xl text-white title-display flex items-center gap-2">
+                  <GitCompare className="w-5 h-5 text-manga-yellow" />
+                  草稿对比
+                </h3>
+                <button
+                  onClick={() => { setShowComparisonView(false); clearDraftComparison(); }}
+                  className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center"
+                >
+                  <X className="w-4 h-4 text-white/80" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 mb-5">
+                <div className="p-3 rounded-2xl bg-manga-neon/15 border border-manga-neon/40">
+                  <div className="text-[10px] text-manga-neon font-bold uppercase tracking-wider mb-1">方案 A（当前）</div>
+                  <div className="text-white font-semibold text-sm truncate">{draftComparison.draftA.name}</div>
+                  <div className="text-white/50 text-xs mt-1">{draftComparison.panelCountA}格 · 节奏{draftComparison.rhythmScoreDiff.scoreA}分</div>
+                </div>
+                <div className="p-3 rounded-2xl bg-manga-mint/15 border border-manga-mint/40">
+                  <div className="text-[10px] text-manga-mint font-bold uppercase tracking-wider mb-1">方案 B</div>
+                  <div className="text-white font-semibold text-sm truncate">{draftComparison.draftB.name}</div>
+                  <div className="text-white/50 text-xs mt-1">{draftComparison.panelCountB}格 · 节奏{draftComparison.rhythmScoreDiff.scoreB}分</div>
+                </div>
+              </div>
+
+              <div className="mb-5 p-4 rounded-2xl bg-white/5 border border-white/10">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-white/70 text-sm font-semibold">📊 节奏评分变化</span>
+                  <div className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold ${
+                    draftComparison.rhythmScoreDiff.diff > 0
+                      ? 'bg-manga-mint/20 text-manga-mint'
+                      : draftComparison.rhythmScoreDiff.diff < 0
+                      ? 'bg-manga-neon/20 text-manga-neon'
+                      : 'bg-white/10 text-white/60'
+                  }`}>
+                    {draftComparison.rhythmScoreDiff.diff > 0 ? '↑' : draftComparison.rhythmScoreDiff.diff < 0 ? '↓' : '→'}
+                    {draftComparison.rhythmScoreDiff.diff > 0 ? '+' : ''}{draftComparison.rhythmScoreDiff.diff}分
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {draftComparison.rhythmScoreDiff.metricDiffs.map(m => (
+                    <div key={m.key} className="flex items-center gap-2">
+                      <span className="text-white/60 text-xs w-14 shrink-0">{m.label}</span>
+                      <div className="flex-1 h-2 bg-white/10 rounded-full overflow-hidden flex">
+                        <div
+                          className="h-full bg-manga-neon/70"
+                          style={{ width: `${Math.max(m.valueA, 5)}%` }}
+                        />
+                      </div>
+                      <span className="text-white/40 text-xs w-6 text-right">{m.valueA}</span>
+                      {m.diff > 0 ? (
+                        <ArrowRight className="w-3 h-3 text-manga-mint" />
+                      ) : m.diff < 0 ? (
+                        <ArrowRight className="w-3 h-3 text-manga-neon" />
+                      ) : (
+                        <Minus className="w-3 h-3 text-white/40" />
+                      )}
+                      <div className="flex-1 h-2 bg-white/10 rounded-full overflow-hidden flex">
+                        <div
+                          className="h-full bg-manga-mint/70"
+                          style={{ width: `${Math.max(m.valueB, 5)}%` }}
+                        />
+                      </div>
+                      <span className="text-white/60 text-xs w-6">{m.valueB}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mb-5 p-4 rounded-2xl bg-white/5 border border-white/10">
+                <div className="text-white/70 text-sm font-semibold mb-3">🎨 装饰数量差异</div>
+                <div className="space-y-2 text-sm">
+                  {[
+                    { key: 'pause', label: '停顿留白', a: draftComparison.decorationDiff.pauseA, b: draftComparison.decorationDiff.pauseB },
+                    { key: 'bubble', label: '情绪气泡', a: draftComparison.decorationDiff.bubbleA, b: draftComparison.decorationDiff.bubbleB },
+                    { key: 'title', label: '章节标题', a: draftComparison.decorationDiff.titleA, b: draftComparison.decorationDiff.titleB },
+                  ].map(row => (
+                    <div key={row.key} className="flex items-center gap-2">
+                      <span className="text-white/60 text-xs w-16">{row.label}</span>
+                      <div className="flex-1 text-center">
+                        <span className="px-2 py-0.5 rounded bg-manga-neon/20 text-manga-neon text-xs font-bold">{row.a}个</span>
+                      </div>
+                      <span className="text-white/30 text-xs">→</span>
+                      <div className="flex-1 text-center">
+                        <span className={`px-2 py-0.5 rounded text-xs font-bold ${
+                          row.b > row.a ? 'bg-manga-mint/20 text-manga-mint' :
+                          row.b < row.a ? 'bg-manga-yellow/20 text-manga-yellow' :
+                          'bg-white/10 text-white/60'
+                        }`}>{row.b}个</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mb-5">
+                <div className="text-white/70 text-sm font-semibold mb-3">🔀 画格顺序差异（≥2格）</div>
+                {draftComparison.orderDifferences.length === 0 ? (
+                  <div className="p-4 rounded-2xl bg-white/5 border border-white/10 text-center text-white/40 text-sm">
+                    🎯 两个方案的画格顺序完全一致
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {draftComparison.orderDifferences.slice(0, 5).map(diff => (
+                      <div key={diff.panelId} className="p-3 rounded-xl bg-white/5 border border-white/10">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="px-1.5 py-0.5 rounded bg-manga-neon/20 text-manga-neon text-[10px] font-bold">A方案 第{diff.posA + 1}格</span>
+                          <ArrowRight className="w-3 h-3 text-white/30" />
+                          <span className="px-1.5 py-0.5 rounded bg-manga-mint/20 text-manga-mint text-[10px] font-bold">B方案 第{diff.posB + 1}格</span>
+                          <span className={`ml-auto px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                            Math.abs(diff.diff) >= 4 ? 'bg-manga-yellow/20 text-manga-yellow' : 'bg-white/10 text-white/60'
+                          }`}>
+                            {diff.diff > 0 ? '+' : ''}{diff.diff}格
+                          </span>
+                        </div>
+                        <div className="text-white/60 text-xs truncate">{diff.description}</div>
+                      </div>
+                    ))}
+                    {draftComparison.orderDifferences.length > 5 && (
+                      <div className="text-center text-white/40 text-xs">
+                        还有 {draftComparison.orderDifferences.length - 5} 处差异...
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <button
+                onClick={() => {
+                  if (draftComparison.draftB.id !== 'current') {
+                    loadDraft(draftComparison.draftB.id);
+                  }
+                  setShowComparisonView(false);
+                  clearDraftComparison();
+                }}
+                className="btn-primary w-full flex items-center justify-center gap-2"
+              >
+                <ArrowRight className="w-4 h-4" /> 切换到 B 方案
+              </button>
             </motion.div>
           </motion.div>
         )}
