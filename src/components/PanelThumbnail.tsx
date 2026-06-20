@@ -8,8 +8,8 @@ interface PanelProps {
   panel: Panel;
   small?: boolean;
   showIndex?: boolean;
-  onDragStart?: (e: React.DragEvent) => void;
-  onTouchStart?: (e: React.TouchEvent) => void;
+  onDragStart?: (e: React.DragEvent<HTMLDivElement>) => void;
+  onTouchStart?: (e: React.TouchEvent<HTMLDivElement>) => void;
   className?: string;
   draggable?: boolean;
 }
@@ -28,14 +28,11 @@ export function PanelThumbnail({
     : 'w-full aspect-[3/4]';
 
   return (
-    <motion.div
-      layout
-      whileHover={{ scale: draggable ? 1.03 : 1, rotate: draggable ? -1 : 0 }}
-      whileTap={{ scale: draggable ? 0.97 : 1 }}
+    <div
       draggable={draggable}
       onDragStart={onDragStart}
       onTouchStart={onTouchStart}
-      className={`panel-frame ${sizeClasses} relative select-none ${draggable ? 'cursor-grab active:cursor-grabbing' : ''} ${className}`}
+      className={`panel-frame ${sizeClasses} relative select-none transition-transform duration-200 ${className} ${draggable ? 'cursor-grab active:cursor-grabbing hover:scale-[1.02] hover:-rotate-1 active:scale-[0.98]' : ''}`}
     >
       <img
         src={panel.imageUrl}
@@ -54,7 +51,7 @@ export function PanelThumbnail({
           ★
         </div>
       )}
-    </motion.div>
+    </div>
   );
 }
 

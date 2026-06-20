@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ChevronUp, Award, ArrowLeft, Lightbulb } from 'lucide-react';
+import { X, ChevronUp, Award, ArrowLeft, Lightbulb, AlertTriangle } from 'lucide-react';
 import PageTransition from '../components/PageTransition';
 import { DecorationView } from '../components/PanelThumbnail';
 import { useAppStore } from '../store';
@@ -13,15 +13,24 @@ export default function PreviewPage() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [showTips, setShowTips] = useState<Record<number, boolean>>({});
   const [progress, setProgress] = useState(0);
+  const [showEmptyAlert, setShowEmptyAlert] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const startYRef = useRef<number | null>(null);
   const isTransitioning = useRef(false);
 
   const pack = theme ? THEME_PACKS[theme] : null;
+  const panelCount = timeline.filter(t => t.kind === 'panel').length;
+  const hasReadableContent = panelCount >= 1;
 
   useEffect(() => {
-    if (!theme) navigate('/');
-  }, [theme, navigate]);
+    if (!theme) {
+      navigate('/');
+      return;
+    }
+    if (!hasReadableContent) {
+      setShowEmptyAlert(true);
+    }
+  }, [theme, navigate, hasReadableContent]);
 
   useEffect(() => {
     setProgress(timeline.length ? ((currentIndex + 1) / timeline.length) * 100 : 0);
@@ -70,11 +79,14 @@ export default function PreviewPage() {
 
   const handleWheel = (e: React.WheelEvent) => {
     if (Math.abs(e.deltaY) < 20) return;
-    if (e.deltaY > 0) goTo(currentIndex + 1);
-    else goTo(currentIndex - 1);
+    e.deltaY > 0 ? goTo(currentIndex + 1) : goTo(currentIndex - 1);
   };
 
   const handleScore = () => {
+    if (panelCount < 3) {
+      alert('至少需要3个画格才能评分哦，先返回去完善排版吧～');
+      return;
+    }
     generateScore();
     navigate('/score');
   };
@@ -84,6 +96,47 @@ export default function PreviewPage() {
   const currentItem = timeline[currentIndex];
   const currentPanel = getPanel(currentItem);
   const isLast = currentIndex >= timeline.length - 1;
+
+  if (!hasReadableContent) {
+    return (
+      <PageTransition className="fixed inset-0 z-50 bg-black flex items-center justify-center p-6">
+        <motion.div
+          initial={{ scale: 0.9, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          className="w-full max-w-sm glass-panel p-6 text-center"
+        >
+          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-manga-yellow/20 flex items-center justify-center">
+            <AlertTriangle className="w-8 h-8 text-manga-yellow" />
+          </div>
+          <h3 className="font-display text-2xl text-white title-display mb-3">还没有可阅读内容</h3>
+          <p className="text-white/70 text-sm mb-6">
+            请先在排版页至少加入至少1个画格才能开始试读哦～
+          </p>
+          <p className="text-white/50 text-xs mb-6">
+            返回排版页，把画格拖入时间轴就可以啦
+          </p>
+          <div className="flex gap-3">
+            <button
+              onClick={() => navigate('/edit')}
+              className="btn-secondary flex-1 flex items-center justify-center gap-2"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              返回排版
+            </button>
+            <button
+              onClick={() => {
+                setShowEmptyAlert(false);
+                navigate('/edit');
+              }}
+              className="btn-primary flex-1"
+            >
+              去添加画格
+            </button>
+          </div>
+        </motion.div>
+      </PageTransition>
+    );
+  }
 
   return (
     <PageTransition className="fixed inset-0 z-50 bg-black">
@@ -144,11 +197,11 @@ export default function PreviewPage() {
                   <p className="text-white/80 text-sm">{currentPanel.description}</p>
                 </div>
               </div>
-            ) : (
+            ) : currentItem.kind === 'decoration' ? (
               <div className="w-full max-w-md glass-panel p-6">
                 <DecorationView decoration={currentItem.decoration} />
               </div>
-            )}
+            ) : null}
           </motion.div>
         </AnimatePresence>
 
@@ -238,6 +291,41 @@ export default function PreviewPage() {
           )}
         </div>
       </div>
+
+      <AnimatePresence>
+        {showEmptyAlert && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-6"
+          >
+            <motion.div
+              initial={{ scale: 0.9 }}
+              animate={{ scale: 1 }}
+              exit={{ scale: 0.9 }}
+              className="w-full max-w-sm glass-panel p-6 text-center"
+            >
+              <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-manga-yellow/20 flex items-center justify-center">
+                <AlertTriangle className="w-8 h-8 text-manga-yellow" />
+              </div>
+              <h3 className="font-display text-2xl text-white title-display mb-3">时间轴还是空的哦</h3>
+              <p className="text-white/70 text-sm mb-6">
+                返回排版页，把画格拖入时间轴<br />至少1个画格就可以开始试读啦～
+              </p>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => navigate('/edit')}
+                  className="btn-secondary flex-1 flex items-center justify-center gap-2"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  返回排版
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </PageTransition>
   );
 }

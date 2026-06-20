@@ -19,6 +19,7 @@ interface AppState extends LayoutState {
   generateScore: () => void;
   generatePosterInfo: () => void;
   clearAll: () => void;
+  addAllUnusedPanels: () => void;
 }
 
 const snapshot = (timeline: TimelineItem[]): TimelineItem[] =>
@@ -34,10 +35,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   posterInfo: null,
 
   selectTheme: (theme) => {
-    const pack = THEME_PACKS[theme];
-    const initialTimeline: TimelineItem[] = pack.panels
-      .sort(() => Math.random() - 0.5)
-      .map((p) => ({ kind: 'panel' as const, panelId: p.id }));
+    const initialTimeline: TimelineItem[] = [];
     set({
       theme,
       timeline: initialTimeline,
@@ -163,6 +161,26 @@ export const useAppStore = create<AppState>((set, get) => ({
         panels: finalPanels,
         totalScore: score.totalScore,
       },
+    });
+  },
+
+  addAllUnusedPanels: () => {
+    const { theme, timeline, history } = get();
+    if (!theme) return;
+    const pack = THEME_PACKS[theme];
+    const usedIds = new Set(
+      timeline
+        .filter((t): t is { kind: 'panel'; panelId: string } => t.kind === 'panel')
+        .map(t => t.panelId)
+    );
+    const unused = pack.panels.filter(p => !usedIds.has(p.id));
+    if (unused.length === 0) return;
+    const newItems: TimelineItem[] = unused.map(p => ({ kind: 'panel' as const, panelId: p.id }));
+    const newTimeline = [...timeline, ...newItems];
+    set({
+      timeline: newTimeline,
+      history: [...history, snapshot(newTimeline)],
+      future: [],
     });
   },
 
