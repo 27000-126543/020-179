@@ -73,6 +73,56 @@ export interface PosterInfo {
   totalScore: number;
 }
 
+export interface Draft {
+  id: string;
+  name: string;
+  theme: ThemeType;
+  timeline: TimelineItem[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface RhythmIssue {
+  type: 'warning' | 'success' | 'info';
+  category: 'opening' | 'rhythm' | 'climax' | 'ending' | 'creativity';
+  message: string;
+  suggestion?: string;
+  panelIndex?: number;
+}
+
+export interface RhythmAnalysis {
+  overall: 'excellent' | 'good' | 'average' | 'needs-work';
+  score: number;
+  issues: RhythmIssue[];
+  metrics: {
+    openingPace: number;
+    rhythmDensity: number;
+    climaxPlacement: number;
+    endingImpact: number;
+    creativity: number;
+  };
+  paceCurve: number[];
+}
+
+export interface PanelDiff {
+  panelId: string;
+  userPosition: number;
+  correctPosition: number;
+  diff: number;
+  isSignificant: boolean;
+}
+
+export interface LayoutSummary {
+  theme: string;
+  themeEmoji: string;
+  keyAdjustments: string[];
+  layoutTitle: string;
+  totalScore: number;
+  workTitle: string;
+  nickname: string;
+  fullText: string;
+}
+
 export interface DecorationMeta {
   type: DecorationType;
   label: string;

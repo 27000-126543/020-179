@@ -4,7 +4,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Undo2, Redo2, RefreshCw, Play, Award, ArrowLeft,
   Sparkles, Type, Pause, MessageCircle, Plus, X,
-  Info, CheckCircle2
+  Info, CheckCircle2, ChevronDown, ChevronUp,
+  Save, Trash2, FileText, AlertCircle, Check,
+  Zap, Heart, TrendingUp, AlertTriangle
 } from 'lucide-react';
 import PageTransition from '../components/PageTransition';
 import { PanelThumbnail, DecorationView, TimelineItemCard } from '../components/PanelThumbnail';
@@ -32,7 +34,8 @@ export default function EditPage() {
     theme, timeline, history, future,
     undo, redo, reset, addDecoration, moveTimelineItem,
     addItemToTimeline, removeFromTimeline, generateScore, clearAll,
-    addAllUnusedPanels,
+    addAllUnusedPanels, rhythmAnalysis, currentDraftId,
+    saveDraft, loadDraft, deleteDraft, getDraftsForTheme,
   } = store;
 
   const [dragOverIndex, setDragOverIndex] = useState<number | undefined>();
@@ -44,6 +47,12 @@ export default function EditPage() {
   const [showPreviewTip, setShowPreviewTip] = useState(false);
   const [showEmptyTip, setShowEmptyTip] = useState(false);
   const [decoSelectMode, setDecoSelectMode] = useState<DecorationType | null>(null);
+  const [showRhythmPanel, setShowRhythmPanel] = useState(true);
+  const [showDraftPanel, setShowDraftPanel] = useState(false);
+  const [draftNameInput, setDraftNameInput] = useState('');
+  const [showDraftNameInput, setShowDraftNameInput] = useState(false);
+  const [saveDraftTip, setSaveDraftTip] = useState<string | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
   const timelineRef = useRef<HTMLDivElement>(null);
   const canUndo = history.length > 1;
@@ -267,6 +276,81 @@ export default function EditPage() {
     addAllUnusedPanels();
   };
 
+  const themeDrafts = theme ? getDraftsForTheme(theme) : [];
+
+  const handleSaveDraft = (name?: string) => {
+    const success = saveDraft(name);
+    if (success) {
+      setSaveDraftTip(currentDraftId ? '草稿已更新 ✓' : '草稿已保存 ✓');
+      setTimeout(() => setSaveDraftTip(null), 2000);
+    } else {
+      setSaveDraftTip('最多只能保存3个草稿哦');
+      setTimeout(() => setSaveDraftTip(null), 2500);
+    }
+  };
+
+  const handleLoadDraft = (draftId: string) => {
+    loadDraft(draftId);
+    setShowDraftPanel(false);
+    setSaveDraftTip('已切换草稿');
+    setTimeout(() => setSaveDraftTip(null), 1500);
+  };
+
+  const handleDeleteDraft = (draftId: string) => {
+    deleteDraft(draftId);
+    setDeleteConfirmId(null);
+  };
+
+  const handleConfirmSaveDraft = () => {
+    handleSaveDraft(draftNameInput || undefined);
+    setShowDraftNameInput(false);
+    setDraftNameInput('');
+  };
+
+  const formatDate = (ts: number) => {
+    const d = new Date(ts);
+    return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+  };
+
+  const getOverallLabel = (overall: string) => {
+    switch (overall) {
+      case 'excellent': return { text: '超棒', color: 'text-manga-neon', bg: 'bg-manga-neon/20' };
+      case 'good': return { text: '不错', color: 'text-manga-mint', bg: 'bg-manga-mint/20' };
+      case 'average': return { text: '一般', color: 'text-manga-yellow', bg: 'bg-manga-yellow/20' };
+      default: return { text: '待优化', color: 'text-white/60', bg: 'bg-white/10' };
+    }
+  };
+
+  const getMetricIcon = (key: string) => {
+    switch (key) {
+      case 'openingPace': return <Zap className="w-3 h-3" />;
+      case 'rhythmDensity': return <TrendingUp className="w-3 h-3" />;
+      case 'climaxPlacement': return <AlertTriangle className="w-3 h-3" />;
+      case 'endingImpact': return <Heart className="w-3 h-3" />;
+      case 'creativity': return <Sparkles className="w-3 h-3" />;
+      default: return <Info className="w-3 h-3" />;
+    }
+  };
+
+  const getMetricLabel = (key: string) => {
+    switch (key) {
+      case 'openingPace': return '开头节奏';
+      case 'rhythmDensity': return '节奏留白';
+      case 'climaxPlacement': return '反转位置';
+      case 'endingImpact': return '结尾冲击';
+      case 'creativity': return '创意加分';
+      default: return '';
+    }
+  };
+
+  const getIssueIcon = (type: string) => {
+    switch (type) {
+      case 'success': return <CheckCircle2 className="w-4 h-4 text-manga-mint flex-shrink-0" />;
+      case 'warning': return <AlertCircle className="w-4 h-4 text-manga-yellow flex-shrink-0" />;
+      default: return <Info className="w-4 h-4 text-manga-neon flex-shrink-0" />;
+    }
+  };
+
   const decoCategories = [
     { key: 'pause' as const, label: '停顿留白', icon: Pause, types: DECORATION_META.filter(m => m.category === 'pause') },
     { key: 'bubble' as const, label: '情绪气泡', icon: MessageCircle, types: DECORATION_META.filter(m => m.category === 'bubble') },
@@ -365,29 +449,162 @@ export default function EditPage() {
             <Redo2 className="w-4 h-4 text-white" />
           </button>
           <button
-            onClick={reset}
-            className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center hover:bg-white/20 transition-colors"
+            onClick={() => setShowDraftPanel(true)}
+            className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center hover:bg-white/20 transition-colors relative"
           >
-            <RefreshCw className="w-4 h-4 text-white" />
+            <FileText className="w-4 h-4 text-white" />
+            {themeDrafts.length > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-manga-neon text-white text-[10px] flex items-center justify-center font-bold">
+                {themeDrafts.length}
+              </span>
+            )}
           </button>
         </div>
         <div className="flex gap-2">
           <button
+            onClick={() => {
+              if (currentDraftId) {
+                handleSaveDraft();
+              } else {
+                setShowDraftNameInput(true);
+              }
+            }}
+            className="!py-2 !px-3 text-xs rounded-xl bg-manga-neon/20 border border-manga-neon/50 text-manga-neon flex items-center gap-1 hover:bg-manga-neon/30 transition-colors"
+          >
+            <Save className="w-3.5 h-3.5" />
+            {currentDraftId ? '更新' : '存为'}
+          </button>
+          <button
             onClick={handlePreview}
-            className={`btn-secondary !py-2 !px-4 text-sm flex items-center gap-1.5 ${!hasReadableContent ? '!opacity-60' : ''}`}
+            className={`btn-secondary !py-2 !px-3 text-sm flex items-center gap-1.5 ${!hasReadableContent ? '!opacity-60' : ''}`}
           >
             <Play className="w-4 h-4 fill-current" /> 试玩
           </button>
           <button
             onClick={handleScore}
-            className={`btn-primary !py-2 !px-4 text-sm flex items-center gap-1.5 ${panelCount < 3 ? '!opacity-70' : ''}`}
+            className={`btn-primary !py-2 !px-3 text-sm flex items-center gap-1.5 ${panelCount < 3 ? '!opacity-70' : ''}`}
           >
             <Award className="w-4 h-4" /> 评分
           </button>
         </div>
       </div>
 
+      <AnimatePresence>
+        {saveDraftTip && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            className="fixed top-[110px] left-1/2 -translate-x-1/2 z-50"
+          >
+            <div className="px-4 py-2 rounded-full bg-manga-deep border border-manga-neon/50 text-manga-neon text-sm font-medium shadow-neon">
+              {saveDraftTip}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <div className="flex-1 max-w-md mx-auto w-full px-4 pb-64">
+        {rhythmAnalysis && (
+          <div className="mb-4 rounded-2xl overflow-hidden glass-panel border border-white/10">
+            <button
+              onClick={() => setShowRhythmPanel(!showRhythmPanel)}
+              className="w-full px-4 py-3 flex items-center justify-between hover:bg-white/5 transition-colors"
+            >
+              <div className="flex items-center gap-2">
+                <div className={`w-8 h-8 rounded-lg ${getOverallLabel(rhythmAnalysis.overall).bg} flex items-center justify-center`}>
+                  <TrendingUp className={`w-4 h-4 ${getOverallLabel(rhythmAnalysis.overall).color}`} />
+                </div>
+                <div className="text-left">
+                  <div className="text-white text-sm font-semibold flex items-center gap-2">
+                    实时节奏分析
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${getOverallLabel(rhythmAnalysis.overall).bg} ${getOverallLabel(rhythmAnalysis.overall).color}`}>
+                      {getOverallLabel(rhythmAnalysis.overall).text} · {rhythmAnalysis.score}分
+                    </span>
+                  </div>
+                  <div className="text-white/50 text-[11px]">随你的排版实时更新</div>
+                </div>
+              </div>
+              {showRhythmPanel ? (
+                <ChevronUp className="w-4 h-4 text-white/50" />
+              ) : (
+                <ChevronDown className="w-4 h-4 text-white/50" />
+              )}
+            </button>
+
+            <AnimatePresence>
+              {showRhythmPanel && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  className="overflow-hidden"
+                >
+                  <div className="px-4 pb-4 space-y-4">
+                    <div className="grid grid-cols-5 gap-1">
+                      {Object.entries(rhythmAnalysis.metrics).map(([key, value]) => (
+                        <div key={key} className="text-center">
+                          <div className="w-full h-16 bg-white/5 rounded-lg relative overflow-hidden mb-1.5">
+                            <motion.div
+                              initial={{ height: 0 }}
+                              animate={{ height: `${value}%` }}
+                              className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-manga-neon to-manga-mint rounded-t-lg"
+                              style={{ transition: 'height 0.5s ease-out' }}
+                            />
+                          </div>
+                          <div className="text-white/70 text-[9px] flex items-center justify-center gap-0.5 mb-0.5">
+                            {getMetricIcon(key)}
+                            {getMetricLabel(key)}
+                          </div>
+                          <div className="text-white font-bold text-sm">{value}</div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {rhythmAnalysis.paceCurve.length > 0 && (
+                      <div className="pt-3 border-t border-white/10">
+                        <div className="text-white/60 text-[11px] mb-2">📈 情绪节奏曲线</div>
+                        <div className="flex items-end gap-1 h-16">
+                          {rhythmAnalysis.paceCurve.map((v, i) => (
+                            <motion.div
+                              key={i}
+                              initial={{ height: 0 }}
+                              animate={{ height: `${v}%` }}
+                              className="flex-1 rounded-t-sm bg-gradient-to-t from-manga-neon/60 to-manga-yellow/60"
+                              style={{ transition: 'height 0.5s ease-out' }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="pt-3 border-t border-white/10 space-y-2">
+                      <div className="text-white/60 text-[11px] mb-2">💡 即时建议</div>
+                      {rhythmAnalysis.issues.map((issue, idx) => (
+                        <motion.div
+                          key={idx}
+                          initial={{ opacity: 0, x: -10 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={{ delay: idx * 0.05 }}
+                          className="flex items-start gap-2 p-2.5 rounded-xl bg-white/5"
+                        >
+                          {getIssueIcon(issue.type)}
+                          <div className="flex-1 min-w-0">
+                            <div className="text-white text-xs font-medium">{issue.message}</div>
+                            {issue.suggestion && (
+                              <div className="text-white/50 text-[11px] mt-0.5">{issue.suggestion}</div>
+                            )}
+                          </div>
+                        </motion.div>
+                      ))}
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
+
         <div className="flex items-center justify-between mb-3 mt-2">
           <span className="text-white/80 text-sm font-semibold flex items-center gap-1.5">
             <Sparkles className="w-4 h-4 text-manga-neon" />
@@ -725,6 +942,141 @@ export default function EditPage() {
               <div className="flex gap-3">
                 <button onClick={() => setShowTitleInput(false)} className="btn-secondary flex-1">取消</button>
                 <button onClick={handleConfirmTitle} className="btn-primary flex-1">确认</button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showDraftNameInput && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowDraftNameInput(false)}
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-6"
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm bg-gradient-card rounded-3xl p-6 border border-white/10"
+            >
+              <h3 className="font-display text-2xl text-white title-display mb-4 text-center">💾 保存草稿</h3>
+              <input
+                autoFocus
+                value={draftNameInput}
+                onChange={(e) => setDraftNameInput(e.target.value)}
+                placeholder={`例如：方案 ${themeDrafts.length + 1}`}
+                className="w-full px-4 py-3 rounded-xl bg-white/10 border border-white/20 text-white placeholder-white/40 focus:outline-none focus:border-manga-neon mb-5"
+              />
+              <div className="flex gap-3">
+                <button onClick={() => setShowDraftNameInput(false)} className="btn-secondary flex-1">取消</button>
+                <button onClick={handleConfirmSaveDraft} className="btn-primary flex-1">保存</button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showDraftPanel && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowDraftPanel(false)}
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-end"
+          >
+            <motion.div
+              initial={{ y: 300 }}
+              animate={{ y: 0 }}
+              exit={{ y: 300 }}
+              transition={{ type: 'spring', damping: 25 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md mx-auto bg-gradient-card rounded-t-3xl p-5 border-t border-white/10"
+            >
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="font-display text-2xl text-white title-display">📋 我的草稿</h3>
+                <button onClick={() => setShowDraftPanel(false)} className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center">
+                  <X className="w-4 h-4 text-white/80" />
+                </button>
+              </div>
+
+              <div className="text-white/50 text-xs mb-4">
+                最多保存 3 个草稿 · 同一题材可以切换对比
+              </div>
+
+              <div className="space-y-3 max-h-[50vh] overflow-y-auto">
+                {themeDrafts.length === 0 ? (
+                  <div className="text-center py-12 text-white/40">
+                    <FileText className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                    <div className="text-sm">还没有保存任何草稿</div>
+                    <div className="text-xs mt-1">点击顶部「存为」按钮保存当前排版</div>
+                  </div>
+                ) : (
+                  themeDrafts.map((draft) => (
+                    <motion.div
+                      key={draft.id}
+                      initial={{ opacity: 0, x: -20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      className={`p-4 rounded-2xl border ${
+                        currentDraftId === draft.id
+                          ? 'bg-manga-neon/20 border-manga-neon/50'
+                          : 'bg-white/5 border-white/10 hover:bg-white/10'
+                      } transition-colors`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-1">
+                            {currentDraftId === draft.id && (
+                              <span className="px-1.5 py-0.5 rounded bg-manga-neon text-white text-[9px] font-bold">当前</span>
+                            )}
+                            <span className="text-white font-semibold truncate">{draft.name}</span>
+                          </div>
+                          <div className="text-white/50 text-xs flex items-center gap-2">
+                            <span>{draft.timeline.filter(t => t.kind === 'panel').length} 个画格</span>
+                            <span>·</span>
+                            <span>更新于 {formatDate(draft.updatedAt)}</span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => handleLoadDraft(draft.id)}
+                            className="px-3 py-1.5 rounded-lg bg-manga-neon/20 text-manga-neon text-xs font-medium hover:bg-manga-neon/30 transition-colors"
+                          >
+                            切换
+                          </button>
+                          {deleteConfirmId === draft.id ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                onClick={() => handleDeleteDraft(draft.id)}
+                                className="p-1.5 rounded-lg bg-manga-neon text-white hover:bg-manga-neon/80 transition-colors"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => setDeleteConfirmId(null)}
+                                className="p-1.5 rounded-lg bg-white/10 text-white/60 hover:bg-white/20 transition-colors"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => setDeleteConfirmId(draft.id)}
+                              className="p-1.5 rounded-lg bg-white/10 text-white/40 hover:bg-red-500/20 hover:text-red-400 transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </motion.div>
+                  ))
+                )}
               </div>
             </motion.div>
           </motion.div>

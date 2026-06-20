@@ -1,15 +1,17 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, ChevronUp, Award, ArrowLeft, Lightbulb, AlertTriangle } from 'lucide-react';
+import { X, ChevronUp, Award, ArrowLeft, Lightbulb, AlertTriangle, BookOpen, User } from 'lucide-react';
 import PageTransition from '../components/PageTransition';
 import { DecorationView } from '../components/PanelThumbnail';
 import { useAppStore } from '../store';
 import { THEME_PACKS } from '../data/themePacks';
+import { calculatePanelDiffs } from '../utils/scoring';
+import type { PanelDiff } from '../types';
 
 export default function PreviewPage() {
   const navigate = useNavigate();
-  const { theme, timeline, generateScore } = useAppStore();
+  const { theme, timeline, generateScore, getAuthorTimeline, showCompareMode, setShowCompareMode } = useAppStore();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [showTips, setShowTips] = useState<Record<number, boolean>>({});
   const [progress, setProgress] = useState(0);
@@ -19,8 +21,18 @@ export default function PreviewPage() {
   const isTransitioning = useRef(false);
 
   const pack = theme ? THEME_PACKS[theme] : null;
-  const panelCount = timeline.filter(t => t.kind === 'panel').length;
+  const authorTimeline = useMemo(() => getAuthorTimeline(), [getAuthorTimeline]);
+  const displayTimeline = showCompareMode ? authorTimeline : timeline;
+  const panelCount = displayTimeline.filter(t => t.kind === 'panel').length;
   const hasReadableContent = panelCount >= 1;
+
+  const panelDiffs = useMemo<Record<string, PanelDiff>>(() => {
+    if (!theme) return {};
+    const diffs = calculatePanelDiffs(timeline, theme);
+    const map: Record<string, PanelDiff> = {};
+    diffs.forEach(d => { map[d.panelId] = d; });
+    return map;
+  }, [timeline, theme]);
 
   useEffect(() => {
     if (!theme) {
@@ -33,8 +45,12 @@ export default function PreviewPage() {
   }, [theme, navigate, hasReadableContent]);
 
   useEffect(() => {
-    setProgress(timeline.length ? ((currentIndex + 1) / timeline.length) * 100 : 0);
-  }, [currentIndex, timeline.length]);
+    setProgress(displayTimeline.length ? ((currentIndex + 1) / displayTimeline.length) * 100 : 0);
+  }, [currentIndex, displayTimeline.length]);
+
+  useEffect(() => {
+    setCurrentIndex(0);
+  }, [showCompareMode]);
 
   const getPanel = (item: any) => {
     if (item.kind === 'panel') {
@@ -45,12 +61,12 @@ export default function PreviewPage() {
 
   const goTo = (nextIdx: number) => {
     if (isTransitioning.current) return;
-    if (nextIdx < 0 || nextIdx >= timeline.length) return;
+    if (nextIdx < 0 || nextIdx >= displayTimeline.length) return;
     isTransitioning.current = true;
     setCurrentIndex(nextIdx);
-    const item = timeline[nextIdx];
+    const item = displayTimeline[nextIdx];
     const panel = getPanel(item);
-    if (panel?.isKeyFrame && panel?.rhythmTip) {
+    if (!showCompareMode && panel?.isKeyFrame && panel?.rhythmTip) {
       setShowTips(prev => ({ ...prev, [nextIdx]: true }));
       setTimeout(() => {
         setShowTips(prev => {
@@ -61,6 +77,17 @@ export default function PreviewPage() {
       }, 3500);
     }
     setTimeout(() => { isTransitioning.current = false; }, 400);
+  };
+
+  const handleToggleCompare = () => {
+    setShowCompareMode(!showCompareMode);
+  };
+
+  const getDiffInfo = (panelId: string) => {
+    const diff = panelDiffs[panelId];
+    if (!diff) return null;
+    if (!diff.isSignificant) return null;
+    return diff;
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -93,9 +120,10 @@ export default function PreviewPage() {
 
   if (!pack) return null;
 
-  const currentItem = timeline[currentIndex];
+  const currentItem = displayTimeline[currentIndex];
   const currentPanel = getPanel(currentItem);
-  const isLast = currentIndex >= timeline.length - 1;
+  const isLast = currentIndex >= displayTimeline.length - 1;
+  const currentDiff = currentItem.kind === 'panel' ? getDiffInfo(currentItem.panelId) : null;
 
   if (!hasReadableContent) {
     return (
@@ -148,23 +176,51 @@ export default function PreviewPage() {
         />
       </div>
 
-      <div className="absolute top-4 left-0 right-0 z-40 flex items-center justify-between px-5">
-        <button
-          onClick={() => navigate('/edit')}
-          className="w-10 h-10 rounded-full bg-black/40 backdrop-blur flex items-center justify-center hover:bg-black/60"
-        >
-          <ArrowLeft className="w-5 h-5 text-white" />
-        </button>
-        <div className="px-4 py-1.5 rounded-full bg-black/40 backdrop-blur text-white text-sm font-medium">
-          {currentIndex + 1} / {timeline.length}
+      <div className="absolute top-4 left-0 right-0 z-40 flex flex-col gap-2 px-5">
+        <div className="flex items-center justify-between">
+          <button
+            onClick={() => navigate('/edit')}
+            className="w-10 h-10 rounded-full bg-black/40 backdrop-blur flex items-center justify-center hover:bg-black/60"
+          >
+            <ArrowLeft className="w-5 h-5 text-white" />
+          </button>
+          <div className="px-4 py-1.5 rounded-full bg-black/40 backdrop-blur text-white text-sm font-medium">
+            {currentIndex + 1} / {displayTimeline.length}
+          </div>
+          <button
+            onClick={handleScore}
+            className="px-4 h-10 rounded-full bg-manga-neon text-white text-sm font-bold flex items-center gap-1 shadow-neon"
+          >
+            <Award className="w-4 h-4" /> 评分
+          </button>
         </div>
-        <button
-          onClick={handleScore}
-          className="px-4 h-10 rounded-full bg-manga-neon text-white text-sm font-bold flex items-center gap-1 shadow-neon"
-        >
-          <Award className="w-4 h-4" /> 评分
-        </button>
+
+        <div className="flex justify-center">
+          <div className="inline-flex rounded-full bg-black/40 backdrop-blur p-1">
+            <button
+              onClick={() => setShowCompareMode(false)}
+              className={`px-4 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1 ${
+                !showCompareMode
+                  ? 'bg-manga-neon text-white shadow-neon'
+                  : 'text-white/60 hover:text-white'
+              }`}
+            >
+              <User className="w-3.5 h-3.5" /> 我的排版
+            </button>
+            <button
+              onClick={handleToggleCompare}
+              className={`px-4 py-1.5 rounded-full text-xs font-medium transition-all flex items-center gap-1 ${
+                showCompareMode
+                  ? 'bg-manga-mint text-white shadow-neon'
+                  : 'text-white/60 hover:text-white'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5" /> 作者推荐
+            </button>
+          </div>
+        </div>
       </div>
+
 
       <div
         ref={containerRef}
@@ -185,15 +241,30 @@ export default function PreviewPage() {
           >
             {currentItem.kind === 'panel' && currentPanel ? (
               <div className="w-full max-w-md">
-                <div className="panel-frame aspect-[3/4] w-full">
+                <div className={`panel-frame aspect-[3/4] w-full relative transition-all duration-300 ${
+                  currentDiff ? 'ring-4 ring-manga-yellow ring-offset-2 ring-offset-black shadow-[0_0_30px_rgba(255,230,109,0.5)]' : ''
+                }`}>
                   <img
                     src={currentPanel.imageUrl}
                     alt={currentPanel.description}
                     className="w-full h-full object-cover"
                   />
+                  {currentDiff && (
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-manga-yellow text-manga-ink text-xs font-bold shadow-xl">
+                      ⚠️ 位置差异 {currentDiff.diff > 0 ? `+${currentDiff.diff}` : currentDiff.diff}
+                    </div>
+                  )}
+                  {showCompareMode && currentDiff && (
+                    <div className="absolute bottom-3 left-3 right-3 px-3 py-2 rounded-xl bg-black/80 backdrop-blur text-xs text-white/90">
+                      你的位置：第{currentDiff.userPosition + 1}格 · 作者位置：第{currentDiff.correctPosition + 1}格
+                    </div>
+                  )}
                 </div>
                 <div className="mt-4 text-center">
-                  <p className="text-white/60 text-xs mb-1">第{currentIndex + 1}格</p>
+                  <p className="text-white/60 text-xs mb-1">
+                    第{currentIndex + 1}格
+                    {currentDiff && <span className="ml-2 text-manga-yellow">位置差异较大</span>}
+                  </p>
                   <p className="text-white/80 text-sm">{currentPanel.description}</p>
                 </div>
               </div>
@@ -260,17 +331,25 @@ export default function PreviewPage() {
           </motion.div>
 
           <div className="flex gap-1.5 justify-center mb-4">
-            {timeline.slice(Math.max(0, currentIndex - 4), currentIndex + 5).map((item, i) => {
+            {displayTimeline.slice(Math.max(0, currentIndex - 4), currentIndex + 5).map((item, i) => {
               const realIdx = Math.max(0, currentIndex - 4) + i;
+              const isPanel = item.kind === 'panel';
+              const diff = isPanel ? getDiffInfo(item.panelId) : null;
               return (
                 <button
                   key={realIdx}
                   onClick={(e) => { e.stopPropagation(); goTo(realIdx); }}
                   className={`h-1.5 rounded-full transition-all duration-300 ${
                     realIdx === currentIndex
-                      ? 'w-6 bg-manga-neon shadow-neon'
+                      ? diff
+                        ? 'w-6 bg-manga-yellow shadow-[0_0_10px_rgba(255,230,109,0.8)]'
+                        : 'w-6 bg-manga-neon shadow-neon'
                       : realIdx < currentIndex
-                      ? 'w-1.5 bg-white/50'
+                      ? diff
+                        ? 'w-1.5 bg-manga-yellow/70'
+                        : 'w-1.5 bg-white/50'
+                      : diff
+                      ? 'w-1.5 bg-manga-yellow/40'
                       : 'w-1.5 bg-white/20'
                   }`}
                 />

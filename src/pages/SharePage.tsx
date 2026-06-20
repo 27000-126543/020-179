@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowLeft, Download, Copy, Share2, Redo2, Home,
-  Check, Sparkles, Crown, QrCode
+  Check, Sparkles, Crown, QrCode, FileText, MessageSquare
 } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import PageTransition from '../components/PageTransition';
@@ -12,17 +12,32 @@ import { THEME_PACKS } from '../data/themePacks';
 
 export default function SharePage() {
   const navigate = useNavigate();
-  const { posterInfo, theme, score, nickname, clearAll, generateScore, generatePosterInfo } = useAppStore();
+  const { posterInfo, theme, score, nickname, clearAll, generateScore, generatePosterInfo, layoutSummary, timeline } = useAppStore();
   const posterRef = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
   const [showQR, setShowQR] = useState(false);
 
   useEffect(() => {
     if (!theme) navigate('/');
     if (!posterInfo && score) generatePosterInfo();
-  }, [theme, navigate, posterInfo, score, generatePosterInfo]);
+    if (!layoutSummary && score) {
+      // generateLayoutSummary is called when generating score
+    }
+  }, [theme, navigate, posterInfo, score, layoutSummary, generatePosterInfo]);
+
+  const handleCopySummary = async () => {
+    if (!layoutSummary) return;
+    try {
+      await navigator.clipboard.writeText(layoutSummary.fullText);
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 2000);
+    } catch {
+      alert('复制失败，请手动复制文案～');
+    }
+  };
 
   const handleSave = async () => {
     if (!posterRef.current || saving) return;
@@ -214,10 +229,48 @@ export default function SharePage() {
           </div>
         </motion.div>
 
+        <AnimatePresence>
+          {layoutSummary && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.45 }}
+              className="glass-panel p-4 mb-5"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-manga-neon" />
+                  <h3 className="font-display text-lg text-white title-display">📝 排版回放摘要</h3>
+                </div>
+                <button
+                  onClick={handleCopySummary}
+                  className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                    copiedSummary
+                      ? 'bg-manga-mint text-manga-ink'
+                      : 'bg-manga-neon/20 border border-manga-neon/50 text-manga-neon hover:bg-manga-neon/30'
+                  }`}
+                >
+                  {copiedSummary ? (
+                    <><Check className="w-3.5 h-3.5" /> 已复制</>
+                  ) : (
+                    <><MessageSquare className="w-3.5 h-3.5" /> 复制文案</>
+                  )}
+                </button>
+              </div>
+              <div className="bg-white/5 rounded-xl p-4 border border-white/10 whitespace-pre-wrap text-white/80 text-sm leading-relaxed">
+                {layoutSummary.fullText}
+              </div>
+              <div className="mt-3 text-white/50 text-[11px]">
+                💡 复制文案后可以直接粘贴到评论区、微博、小红书等平台分享哦～
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5 }}
+          transition={{ delay: 0.55 }}
           className="glass-panel p-4 mb-5"
         >
           <div className="flex items-center gap-2 mb-3">
@@ -270,7 +323,7 @@ export default function SharePage() {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.6 }}
+          transition={{ delay: 0.65 }}
           className="glass-panel p-5 mb-6"
         >
           <div className="text-center">
